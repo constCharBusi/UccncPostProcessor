@@ -48,7 +48,10 @@ properties = {
   fourthAxisAround: "none", // specifies the fourth axis if mounted
   useSmoothing: true, // specifies to use constant velocity mode
   useParametricFeed: false, // specifies that feed should be output using parameters
-  laserPowerPrecentage: 25 // set the laser power in %
+  laserPowerPrecentage: 25, // set the laser power in %
+  spindleWaitMode: "macro", // none, dwell or macro: wait until the spindle is at speed after M3/M4
+  spindleDwellSeconds: 5, // dwell time in seconds when spindleWaitMode is "dwell"
+  spindleWaitMCode: 1003 // M-code of the UCCNC macro that waits for the spindle speed
   /*referenceRun: true*/ // move to reference point first at the beginning of the program
 };
 
@@ -66,7 +69,10 @@ propertyDefinitions = {
   fourthAxisAround: {title:"Fourth axis mounted along", description:"Specifies which axis the fourth axis is mounted on.", type:"enum", values:[{id:"none", title:"None"}, {id:"x", title:"Along X"}, {id:"y", title:"Along Y"}]},
   useSmoothing: {title:"Use smoothing", description:"Specifies if smoothing should be used or not.", type:"boolean"},
   useParametricFeed:  {title:"Parametric feed", description:"Specifies the feed value that should be output using a Q value.", type:"boolean"},
-  laserPowerPrecentage: {title:"Laser power percentage", description:"Sets the laser power in percentage.", type:"number"}
+  laserPowerPrecentage: {title:"Laser power percentage", description:"Sets the laser power in percentage.", type:"number"},
+  spindleWaitMode: {title:"Spindel: Warten nach M3/M4", description:"none = nicht warten, dwell = feste Wartezeit (G4), macro = Makro aufrufen, das die Istdrehzahl vom V20-Plugin abfragt.", type:"enum", values:[{id:"none", title:"Nicht warten"}, {id:"dwell", title:"Feste Wartezeit (G4)"}, {id:"macro", title:"Auf Drehzahl warten (Makro)"}]},
+  spindleDwellSeconds: {title:"Spindel: Wartezeit [s]", description:"Wartezeit in Sekunden nach M3/M4, wenn 'Feste Wartezeit' gewaehlt ist.", type:"number"},
+  spindleWaitMCode: {title:"Spindel: M-Code des Warte-Makros", description:"Nummer des UCCNC-Makros, das auf die Drehzahl wartet (Standard M1003).", type:"integer"}
 };
 
 // samples:
@@ -649,6 +655,7 @@ function onSection() {
         warning(localize("Spindle speed exceeds maximum value."));
       }
       writeBlock(sOutput.format(spindleSpeed), mFormat.format(tool.clockwise ? 3 : 4));
+      writeSpindleWait();
     } else {
       writeBlock(mFormat.format(3)); // signal active for uccnc
     }
@@ -899,6 +906,22 @@ function getCoolantCodes(coolant) {
     return multipleCoolantBlocks; // return the single formatted coolant value
   }
   return undefined;
+}
+
+/** Waits after M3/M4 until the spindle is at speed (fixed dwell or UCCNC macro). */
+function writeSpindleWait() {
+  switch (properties.spindleWaitMode) {
+  case "dwell":
+    if (properties.spindleDwellSeconds > 0) {
+      writeBlock(gFormat.format(4), "P" + milliFormat.format(properties.spindleDwellSeconds * 1000), formatComment(localize("Wait for spindle")));
+    }
+    break;
+  case "macro":
+    writeBlock(mFormat.format(properties.spindleWaitMCode), formatComment(localize("Wait until spindle is at speed")));
+    break;
+  default: // "none"
+    break;
+  }
 }
 
 function onDwell(seconds) {
@@ -1292,9 +1315,15 @@ function onCommand(command) {
     return;
   case COMMAND_SPINDLE_CLOCKWISE:
     writeBlock(mFormat.format(3));
+    if (!jetMode) {
+      writeSpindleWait();
+    }
     return;
   case COMMAND_SPINDLE_COUNTERCLOCKWISE:
     writeBlock(mFormat.format(4));
+    if (!jetMode) {
+      writeSpindleWait();
+    }
     return;
   case COMMAND_STOP_SPINDLE:
     writeBlock(mFormat.format(5));
