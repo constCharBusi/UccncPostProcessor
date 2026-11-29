@@ -51,7 +51,8 @@ properties = {
   laserPowerPrecentage: 25, // set the laser power in %
   spindleWaitMode: "macro", // none, dwell or macro: wait until the spindle is at speed after M3/M4
   spindleDwellSeconds: 5, // dwell time in seconds when spindleWaitMode is "dwell"
-  spindleWaitMCode: 1003 // M-code of the UCCNC macro that waits for the spindle speed
+  spindleWaitMCode: 1003, // M-code of the UCCNC macro that waits for the spindle speed
+  retractZMachine: -12 // safe Z retract height in machine coordinates (G53), must be below the Z softlimit +
   /*referenceRun: true*/ // move to reference point first at the beginning of the program
 };
 
@@ -72,7 +73,8 @@ propertyDefinitions = {
   laserPowerPrecentage: {title:"Laser power percentage", description:"Sets the laser power in percentage.", type:"number"},
   spindleWaitMode: {title:"Spindel: Warten nach M3/M4", description:"none = nicht warten, dwell = feste Wartezeit (G4), macro = Makro aufrufen, das die Istdrehzahl vom V20-Plugin abfragt.", type:"enum", values:[{id:"none", title:"Nicht warten"}, {id:"dwell", title:"Feste Wartezeit (G4)"}, {id:"macro", title:"Auf Drehzahl warten (Makro)"}]},
   spindleDwellSeconds: {title:"Spindel: Wartezeit [s]", description:"Wartezeit in Sekunden nach M3/M4, wenn 'Feste Wartezeit' gewaehlt ist.", type:"number"},
-  spindleWaitMCode: {title:"Spindel: M-Code des Warte-Makros", description:"Nummer des UCCNC-Makros, das auf die Drehzahl wartet (Standard M1003).", type:"integer"}
+  spindleWaitMCode: {title:"Spindel: M-Code des Warte-Makros", description:"Nummer des UCCNC-Makros, das auf die Drehzahl wartet (Standard M1003).", type:"integer"},
+  retractZMachine: {title:"Rueckzugshoehe Z (Maschinenkoordinaten)", description:"Z-Hoehe fuer den sicheren Rueckzug mit G53, z.B. vor dem Werkzeugwechsel und am Programmende. Muss unterhalb von 'Softlimit +' der Z-Achse und unterhalb des Referenzschalters liegen.", type:"number"}
 };
 
 // samples:
@@ -1380,7 +1382,7 @@ function writeRetract() {
       break;
     case Z:
       if (!jetMode) {
-        words.push("Z" + xyzFormat.format(machineConfiguration.getRetractPlane()));
+        words.push("Z" + xyzFormat.format(properties.retractZMachine));
       }
       retracted = true; // specifies that the tool has been retracted to the safe plane
       break;
