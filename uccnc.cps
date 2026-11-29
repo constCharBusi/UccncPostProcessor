@@ -10,7 +10,7 @@
   FORKID {A976579B-D88D-49BF-BBCB-678B0F10B13A}
 */
 
-description = "UCCNC";
+description = "UCCNC V20 (G21 + Spindel-Warten)";
 vendor = "UCCNC";
 vendorUrl = "http://www.cncdrive.com/";
 legal = "Copyright (C) 2012-2018 by Autodesk, Inc.";
@@ -48,7 +48,11 @@ properties = {
   fourthAxisAround: "none", // specifies the fourth axis if mounted
   useSmoothing: true, // specifies to use constant velocity mode
   useParametricFeed: false, // specifies that feed should be output using parameters
-  laserPowerPrecentage: 25 // set the laser power in %
+  laserPowerPrecentage: 25, // set the laser power in %
+  spindleWaitMode: "macro", // none, dwell or macro: wait until the spindle is at speed after M3/M4
+  spindleDwellSeconds: 5, // dwell time in seconds when spindleWaitMode is "dwell"
+  spindleWaitMCode: 1003, // M-code of the UCCNC macro that waits for the spindle speed
+  retractZMachine: -12 // safe Z retract height in machine coordinates (G53), must be below the Z softlimit +
   /*referenceRun: true*/ // move to reference point first at the beginning of the program
 };
 
@@ -66,7 +70,11 @@ propertyDefinitions = {
   fourthAxisAround: {title:"Fourth axis mounted along", description:"Specifies which axis the fourth axis is mounted on.", type:"enum", values:[{id:"none", title:"None"}, {id:"x", title:"Along X"}, {id:"y", title:"Along Y"}]},
   useSmoothing: {title:"Use smoothing", description:"Specifies if smoothing should be used or not.", type:"boolean"},
   useParametricFeed:  {title:"Parametric feed", description:"Specifies the feed value that should be output using a Q value.", type:"boolean"},
-  laserPowerPrecentage: {title:"Laser power percentage", description:"Sets the laser power in percentage.", type:"number"}
+  laserPowerPrecentage: {title:"Laser power percentage", description:"Sets the laser power in percentage.", type:"number"},
+  spindleWaitMode: {title:"Spindel: Warten nach M3/M4", description:"none = nicht warten, dwell = feste Wartezeit (G4), macro = Makro aufrufen, das die Istdrehzahl vom V20-Plugin abfragt.", type:"enum", values:[{id:"none", title:"Nicht warten"}, {id:"dwell", title:"Feste Wartezeit (G4)"}, {id:"macro", title:"Auf Drehzahl warten (Makro)"}]},
+  spindleDwellSeconds: {title:"Spindel: Wartezeit [s]", description:"Wartezeit in Sekunden nach M3/M4, wenn 'Feste Wartezeit' gewaehlt ist.", type:"number"},
+  spindleWaitMCode: {title:"Spindel: M-Code des Warte-Makros", description:"Nummer des UCCNC-Makros, das auf die Drehzahl wartet (Standard M1003).", type:"integer"},
+  retractZMachine: {title:"Rueckzugshoehe Z (Maschinenkoordinaten)", description:"Z-Hoehe fuer den sicheren Rueckzug mit G53, z.B. vor dem Werkzeugwechsel und am Programmende. Muss unterhalb von 'Softlimit +' der Z-Achse und unterhalb des Referenzschalters liegen.", type:"number"}
 };
 
 // samples:
@@ -269,16 +277,16 @@ function onOpen() {
   }
 */
 
-/* not supported on UCCNC
+  // Einheit immer ausgeben, sonst verwendet UCCNC die zuletzt aktive Einheit
+  // (war G20 aktiv, wurde alles in Zoll gefraest, also 25,4-mal zu gross).
   switch (unit) {
   case IN:
-    writeBlock(gUnitModal.format(20));
+    writeBlock(gUnitModal.format(20)); // Zoll
     break;
   case MM:
-    writeBlock(gUnitModal.format(22)); // G21 is cm
+    writeBlock(gUnitModal.format(21)); // mm
     break;
   }
-*/
 }
 
 function onComment(message) {
@@ -649,6 +657,7 @@ function onSection() {
         warning(localize("Spindle speed exceeds maximum value."));
       }
       writeBlock(sOutput.format(spindleSpeed), mFormat.format(tool.clockwise ? 3 : 4));
+      writeSpindleWait();
     } else {
       writeBlock(mFormat.format(3)); // signal active for uccnc
     }
@@ -899,6 +908,22 @@ function getCoolantCodes(coolant) {
     return multipleCoolantBlocks; // return the single formatted coolant value
   }
   return undefined;
+}
+
+/** Waits after M3/M4 until the spindle is at speed (fixed dwell or UCCNC macro). */
+function writeSpindleWait() {
+  switch (properties.spindleWaitMode) {
+  case "dwell":
+    if (properties.spindleDwellSeconds > 0) {
+      writeBlock(gFormat.format(4), "P" + milliFormat.format(properties.spindleDwellSeconds * 1000), formatComment(localize("Wait for spindle")));
+    }
+    break;
+  case "macro":
+    writeBlock(mFormat.format(properties.spindleWaitMCode), formatComment(localize("Wait until spindle is at speed")));
+    break;
+  default: // "none"
+    break;
+  }
 }
 
 function onDwell(seconds) {
@@ -1292,9 +1317,15 @@ function onCommand(command) {
     return;
   case COMMAND_SPINDLE_CLOCKWISE:
     writeBlock(mFormat.format(3));
+    if (!jetMode) {
+      writeSpindleWait();
+    }
     return;
   case COMMAND_SPINDLE_COUNTERCLOCKWISE:
     writeBlock(mFormat.format(4));
+    if (!jetMode) {
+      writeSpindleWait();
+    }
     return;
   case COMMAND_STOP_SPINDLE:
     writeBlock(mFormat.format(5));
@@ -1351,7 +1382,7 @@ function writeRetract() {
       break;
     case Z:
       if (!jetMode) {
-        words.push("Z" + xyzFormat.format(machineConfiguration.getRetractPlane()));
+        words.push("Z" + xyzFormat.format(properties.retractZMachine));
       }
       retracted = true; // specifies that the tool has been retracted to the safe plane
       break;
