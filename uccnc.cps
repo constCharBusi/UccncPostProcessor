@@ -275,16 +275,16 @@ function onOpen() {
   }
 */
 
-/* not supported on UCCNC
+  // Einheit immer ausgeben, sonst verwendet UCCNC die zuletzt aktive Einheit
+  // (war G20 aktiv, wurde alles in Zoll gefraest, also 25,4-mal zu gross).
   switch (unit) {
   case IN:
-    writeBlock(gUnitModal.format(20));
+    writeBlock(gUnitModal.format(20)); // Zoll
     break;
   case MM:
-    writeBlock(gUnitModal.format(22)); // G21 is cm
+    writeBlock(gUnitModal.format(21)); // mm
     break;
   }
-*/
 }
 
 function onComment(message) {
