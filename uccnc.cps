@@ -10,7 +10,7 @@
   FORKID {A976579B-D88D-49BF-BBCB-678B0F10B13A}
 */
 
-description = "UCCNC";
+description = "UCCNC V20 (G21 + Spindel-Warten)";
 vendor = "UCCNC";
 vendorUrl = "http://www.cncdrive.com/";
 legal = "Copyright (C) 2012-2018 by Autodesk, Inc.";
